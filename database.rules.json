@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.child('hostUid').val() === auth.uid",
+        "hostUid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "code": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{6}$/)"
+        },
+        "mode": {
+          ".validate": "newData.isString() && newData.val().matches(/^(1V1|3V3|FFA|BOT)$/)"
+        },
+        "status": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid",
+          ".validate": "newData.val() === 'waiting' || newData.val() === 'playing' || newData.val() === 'finished'"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($roomId).child('status').val() === 'waiting'",
+            ".validate": "newData.child('uid').val() === auth.uid"
+          }
+        },
+        "state": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid",
+          ".validate": "newData.child('score').isNumber() && newData.child('score').val() >= 0 && newData.child('health').isNumber() && newData.child('health').val() >= 0 && newData.child('health').val() <= 100 && newData.child('seconds').isNumber() && newData.child('seconds').val() >= 0"
+        }
+      }
+    }
+  }
+}
