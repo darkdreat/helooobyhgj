@@ -1,0 +1,122 @@
+name: Camera CS - APK derle ve Release'e yukle
+
+# Push atinca (main/master) otomatik calisir: APK derler, imzalar,
+# Actions > Artifacts'a koyar ve Releases sayfasinda yeni surum olusturur.
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # Release olusturmak icin gerekli
+
+concurrency:
+  group: camera-cs-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: SDK paketleri
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Imza anahtarini hazirla
+        shell: bash
+        env:
+          S_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          S_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          S_ALIAS: ${{ secrets.KEY_ALIAS }}
+          S_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/camera-cs.keystore"
+          if [ -n "$S_B64" ] && [ -n "$S_PASS" ] && [ -n "$S_ALIAS" ] && [ -n "$S_KEYPASS" ]; then
+            echo "Repo secret'larindaki kendi keystore'un kullaniliyor."
+            printf '%s' "$S_B64" | base64 --decode > "$KS"
+            PASS="$S_PASS"; ALIAS="$S_ALIAS"; KPASS="$S_KEYPASS"
+          else
+            echo "Secret yok: sabit CI anahtari kullaniliyor (guncellemeler ustune kurulabilsin diye her build ayni imzayi tasir)."
+            printf '%s' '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' | base64 --decode > "$KS"
+            PASS="cameracs-ci"; ALIAS="cameracs"; KPASS="cameracs-ci"
+          fi
+          test -s "$KS"
+          {
+            printf 'export KEYSTORE_PATH=%q\n' "$KS"
+            printf 'export KEYSTORE_PASSWORD=%q\n' "$PASS"
+            printf 'export KEY_ALIAS=%q\n' "$ALIAS"
+            printf 'export KEY_PASSWORD=%q\n' "$KPASS"
+          } > "$RUNNER_TEMP/signing.env"
+
+      - name: Surum bilgisini oku
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)"
+          test -n "$VERSION"
+          {
+            echo "VERSION=$VERSION"
+            echo "TAG=v${VERSION}-build${GITHUB_RUN_NUMBER}"
+            echo "APK_NAME=Camera-CS-v${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
+          } >> "$GITHUB_ENV"
+
+      - name: Imzali release APK derle
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a; source "$RUNNER_TEMP/signing.env"; set +a
+          gradle --no-daemon --stacktrace assembleRelease
+
+      - name: APK'yi dogrula, adlandir, SHA-256 hesapla
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="app/build/outputs/apk/release/app-release.apk"
+          test -s "$SRC"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$SRC"
+          cp "$SRC" "$APK_NAME"
+          sha256sum "$APK_NAME" | tee "$APK_NAME.sha256"
+
+      - name: Actions Artifacts'a yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Camera-CS-APK
+          path: |
+            ${{ env.APK_NAME }}
+            ${{ env.APK_NAME }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Releases'e yayinla
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          SHA256="$(cut -d' ' -f1 "$APK_NAME.sha256")"
+          NOTES="Camera CS ${VERSION} (build ${GITHUB_RUN_NUMBER})"$'\n\n'"Commit: ${GITHUB_SHA}"$'\n'"SHA-256: ${SHA256}"$'\n\n'"Kurulum: APK'yi telefona indir, bilinmeyen kaynaklardan kuruluma izin ver ve ac."
+          gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "Camera CS ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "$NOTES" \
+            --latest
